@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HAMSA - Month Backup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ramabhadra&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --maroon:#7a1f2b; --maroon-dark:#5c1620; --gold:#c9962c;
+    --ivory:#faf6ee; --paper:#fffdf8; --ink:#2b2320; --ink-soft:#6b5f56; --line:#e7ddc9;
+    --bar-red:#e00000;
+    --img-max-w:340px;   /* default phone-sized image width */
+    --img-max-h:460px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background:#e9e2d3; color:var(--ink); font-family:'Poppins',system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+
+  /* ---------- Control panel (screen only, never printed) ---------- */
+  #loaderPanel{ max-width:800px; margin:20px auto; background:var(--paper); border-radius:14px; box-shadow:0 4px 24px rgba(0,0,0,0.12); overflow:hidden; }
+  #loaderPanel header{ background:linear-gradient(135deg,var(--maroon),var(--maroon-dark)); color:#fff8ea; padding:18px 22px; }
+  #loaderPanel header h1{ margin:0; font-size:19px; }
+  #loaderPanel header p{ margin:4px 0 0; font-size:12.5px; color:#e9c98f; }
+  #loaderPanel main{ padding:20px 22px 26px; }
+  .step{ border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; background:var(--ivory); }
+  .step h2{ margin:0 0 4px; font-size:14.5px; color:var(--maroon); }
+  .step .hint{ font-size:11.5px; color:var(--ink-soft); margin-bottom:10px; }
+  label{ display:block; font-weight:600; font-size:12.5px; margin-bottom:5px; }
+  select{ width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font-size:14px; margin-bottom:10px; }
+  .checkbox-row{ display:flex; align-items:center; gap:8px; margin-bottom:10px; font-size:13px; }
+  .checkbox-row input{ width:auto; }
+  .btn-row{ display:flex; gap:8px; flex-wrap:wrap; }
+  button{ border:none; border-radius:9px; padding:10px 18px; font-weight:600; font-size:13.5px; cursor:pointer; }
+  .btn-primary{ background:var(--maroon); color:#fff8ea; }
+  .btn-primary:disabled{ background:#c8b9a8; cursor:not-allowed; }
+  .btn-gold{ background:var(--gold); color:#3a2600; }
+  .btn-gold:disabled{ background:#e6dcc3; color:#a89a86; cursor:not-allowed; }
+  #status1, #status2, #genStatus{ font-size:12.5px; margin-top:8px; white-space:pre-wrap; color:var(--ink-soft); line-height:1.5; }
+  .spinner{ width:15px;height:15px;border-radius:50%; display:inline-block; vertical-align:middle; margin-right:6px;
+            border:2.5px solid var(--line); border-top-color:var(--maroon); animation:spin .9s linear infinite; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  .tips{ font-size:11.5px; color:var(--ink-soft); margin-top:10px; line-height:1.55; }
+
+  /* ---------- The backup document ---------- */
+  #bookWrap{ display:none; }
+  #bookWrap.ready{ display:block; }
+
+  @page{ size:A4; margin:20mm 18mm; }
+
+  .doc{
+    max-width:800px; margin:20px auto; background:#fff; color:#111;
+    box-shadow:0 4px 24px rgba(0,0,0,0.12); padding:14mm 16mm;
+    font-family:'Ramabhadra','Poppins',sans-serif;
+  }
+  .month-head{ text-align:center; margin:0 0 9mm; }
+  .month-kicker{ font:600 11px 'Poppins',sans-serif; letter-spacing:1.5px; color:#8a6a1d; text-transform:uppercase; }
+  .month-title{ font:700 26px 'Poppins',sans-serif; color:#111; margin-top:4px; }
+  .month-sub{ font:11px 'Poppins',sans-serif; color:#666; margin-top:3px; }
+
+  .msg{ margin:0 0 9mm; }
+  .msg.avoid-break{ break-inside:avoid; page-break-inside:avoid; }
+
+  /* Black header bar with red labels: Date | Time | Msg No / Resp To  /  Sender | Subject */
+  .bar{
+    background:#000; color:#fff; padding:2px;
+    display:grid; grid-template-columns:56px auto auto auto auto 66px 1fr; column-gap:6px; row-gap:2px;
+    font-family:'Ramabhadra','Poppins',sans-serif; font-size:12px; line-height:1.35;
+    break-inside:avoid; page-break-inside:avoid; break-after:avoid; page-break-after:avoid;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  .lbl{
+    background:var(--bar-red); color:#fff; font:600 10.5px 'Poppins',sans-serif; padding:1px 6px;
+    display:flex; align-items:center; white-space:nowrap;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  .val{ color:#fff; padding:1px 2px; min-width:0; overflow-wrap:anywhere; align-self:center; }
+  .bar a{ color:#fff; text-decoration:underline; }
+  .l-date{ grid-column:1; grid-row:1; }   .v-date{ grid-column:2; grid-row:1; }
+  .l-time{ grid-column:3; grid-row:1; }   .v-time{ grid-column:4; grid-row:1; }
+  .l-msg { grid-column:5; grid-row:1; }   .v-msg { grid-column:6 / span 2; grid-row:1; }
+  .l-sender{ grid-column:1; grid-row:2; } .v-sender{ grid-column:2 / span 4; grid-row:2; }
+  .l-subj{ grid-column:6; grid-row:2; }   .v-subj{ grid-column:7; grid-row:2; }
+
+  .msg-label{ font:600 10.5px 'Poppins',sans-serif; color:#222; margin:4px 0 1px; break-after:avoid; page-break-after:avoid; }
+  .msg-body{ font-size:14px; line-height:1.6; white-space:pre-wrap; word-break:break-word; color:#111; }
+
+  /* Images at default phone size; click-through link to the original */
+  .msg-body img{
+    display:block; max-width:var(--img-max-w); max-height:var(--img-max-h); width:auto; height:auto;
+    margin:6px 0; border-radius:4px; break-inside:avoid; page-break-inside:avoid;
+  }
+  .msg-body a.img-link{ display:inline-block; }
+
+  /* Links: plain text + clickable */
+  .msg-body a{ color:#0b4fb3; text-decoration:underline; overflow-wrap:anywhere; word-break:break-all; }
+  .link-block{ margin:4px 0; font-family:'Poppins',sans-serif; font-size:12.5px; line-height:1.45; }
+  .tag{
+    display:inline-block; background:#eee; border:1px solid #bbb; border-radius:3px; padding:0 6px; margin-right:6px;
+    font:600 10px 'Poppins',sans-serif; color:#333; vertical-align:1px;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+
+  #printBtn{ position:fixed; bottom:22px; right:22px; z-index:20; box-shadow:0 4px 14px rgba(0,0,0,0.25); }
+
+  @media print{
+    html,body{ background:#fff; }
+    #loaderPanel, #printBtn, .no-print{ display:none !important; }
+    .doc{ box-shadow:none; margin:0; max-width:none; padding:0; }
+  }
+</style>
+</head>
+<body>
+
+<div id="loaderPanel" class="no-print">
+  <header>
+    <h1>Month-wise Message Backup</h1>
+    <p>Pick a month, generate the A4 document, then Print / Save as PDF. Runs entirely in your browser.</p>
+  </header>
+  <main>
+    <div class="step">
+      <h2>Step 1 - Fetch current chatData0.json from GitHub</h2>
+      <div class="hint">Source: https://gvssmark.github.io/HAMSA/chatData0.json</div>
+      <button class="btn-primary" id="fetchGithubBtn">Fetch from GitHub</button>
+      <div id="status1"></div>
+    </div>
+
+    <div class="step">
+      <h2>Step 2 - Include live Google Sheet data (for months newer than the last GitHub export)</h2>
+      <div class="checkbox-row">
+        <input type="checkbox" id="mergeLiveCheckbox">
+        <label for="mergeLiveCheckbox" style="margin:0;">Also merge live Google Sheet data</label>
+      </div>
+      <button class="btn-primary" id="fetchLiveBtn" disabled>Fetch live Google Sheet data</button>
+      <div id="status2"></div>
+    </div>
+
+    <div class="step">
+      <h2>Step 3 - Choose the month</h2>
+      <label>Month</label>
+      <select id="monthSelect" disabled><option>Load data first...</option></select>
+      <div class="btn-row">
+        <button class="btn-primary" id="prevBtn" disabled>&#9664; Previous month</button>
+        <button class="btn-primary" id="generateBtn" disabled>Generate</button>
+        <button class="btn-primary" id="nextBtn" disabled>Next month &#9654;</button>
+      </div>
+      <div id="genStatus"></div>
+      <div class="tips">
+        In the print dialog: Destination = Save as PDF, Paper size = A4, Margins = Default, Scale = 100%.
+        The file name is pre-filled (e.g. HAMSA_2026-05).
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="bookWrap"></div>
+
+<button id="printBtn" class="btn-gold no-print" style="display:none;" disabled>&#128424; Print / Save as PDF</button>
+
+<script>
+(function(){
+  "use strict";
+
+  const CHATDATA_URL = "https://gvssmark.github.io/HAMSA/chatData0.json";
+  const SECOND_SOURCE_URL = "https://script.google.com/macros/s/AKfycbxDuDW1plTf8LusgXNHjA-5rflH33T07ahVKbAYmDTuza_A_qZ5Lfb4wFzSWIuktWVd0A/exec";
+  const AVOID_BREAK_CHAR_LIMIT = 600;      // messages up to this length are never split across a page
+  const IMAGE_LOAD_TIMEOUT_MS = 60000;
+  const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+  const els = {};
+  ['fetchGithubBtn','fetchLiveBtn','mergeLiveCheckbox','status1','status2','monthSelect',
+   'prevBtn','nextBtn','generateBtn','genStatus','bookWrap','printBtn'
+  ].forEach(id => { els[id] = document.getElementById(id); });
+
+  let githubRows = null;
+  let liveRows = null;
+  let allMessages = [];
+  let generationToken = 0;
+
+  function isDataRow(r){ return Array.isArray(r) && /^\d{2}\/\d{2}\/\d{4}$/.test(String(r[0])); }
+  function escapeHtml(str){ return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function pad2(n){ return String(n).padStart(2, '0'); }
+
+  function normalizeRow(row, sourceName){
+    if(!Array.isArray(row) || row.length < 6) return null;
+    const dateStr = row[0], timeStr = row[1];
+    const dm = String(dateStr || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    const tm = String(timeStr || '').match(/^(\d{1,2}):(\d{2}):(\d{2})$/);
+    if(!dm || !tm) return null;
+    const msgNo = parseInt(row[5], 10);
+    if(isNaN(msgNo)) return null;
+    let refNo = row[6];
+    refNo = (refNo === '' || refNo === undefined || refNo === null) ? null : parseInt(refNo, 10);
+    if(refNo !== null && isNaN(refNo)) refNo = null;
+    const dateObj = new Date(+dm[3], (+dm[2]) - 1, +dm[1], +tm[1], +tm[2], +tm[3]);
+    const sender = String(row[2] || '').replace(/~/g, '').trim();
+    const message = String(row[3] || '').trim();
+    let topics = String(row[4] || '').split(',').map(t => t.trim()).filter(Boolean);
+    if(topics.length === 0) topics = ['(వర్గీకరించనిది)'];
+    return { date: dateStr, time: timeStr, dateObj, sender, message, topics, messageNo: msgNo, refNo, source: sourceName };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Message body rendering: safe whitelist sanitizer (same rules as the app) plus,
+  // for the backup, links / YouTube / PDF shown as plain text AND clickable.
+  // ---------------------------------------------------------------------------
+  const SANITIZE_ALLOWED_TAGS = new Set(['B','STRONG','I','EM','U','S','DEL','SPAN','BR','SUB','SUP']);
+  const SANITIZE_DROP_ENTIRELY = new Set(['SCRIPT','STYLE','LINK','META','NOSCRIPT']);
+  const SANITIZE_ALLOWED_STYLE_PROPS = new Set(['color','background-color','font-weight','font-style','text-decoration']);
+
+  function isSafeHttpUrl(src){ return /^https?:\/\//i.test(String(src || '').trim()); }
+
+  function youtubeId(u){
+    const s = String(u || '').trim();
+    let m = s.match(/^https?:\/\/(?:www\.|m\.)?youtube(?:-nocookie)?\.com\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{6,20})/i);
+    if(m) return m[1];
+    m = s.match(/^https?:\/\/(?:www\.|m\.)?youtube\.com\/watch\?(?:[^#]*&)?v=([A-Za-z0-9_-]{6,20})/i);
+    if(m) return m[1];
+    m = s.match(/^https?:\/\/youtu\.be\/([A-Za-z0-9_-]{6,20})/i);
+    return m ? m[1] : null;
+  }
+  function isPdfUrl(u){ return /^https?:\/\/[^\s#?]*\.pdf(?:[?#]|$)/i.test(String(u || '').trim()); }
+
+  function classifyEmbed(url){
+    const u = String(url || '').trim();
+    if(!isSafeHttpUrl(u)) return null;
+    const yt = youtubeId(u);
+    if(yt) return { label: 'YouTube', url: 'https://www.youtube.com/watch?v=' + yt };
+    if(isPdfUrl(u)) return { label: 'PDF', url: u };
+    return { label: 'Link', url: u };
+  }
+
+  function makeLink(url, text){
+    const a = document.createElement('a');
+    a.setAttribute('href', url);
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener noreferrer');
+    if(text !== null && text !== undefined) a.textContent = text;
+    return a;
+  }
+
+  function buildLinkBlock(label, url){
+    const div = document.createElement('div');
+    div.className = 'link-block';
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = label;
+    div.appendChild(tag);
+    div.appendChild(makeLink(url, url));
+    return div;
+  }
+
+  function sanitizeStyleAttr(styleText){
+    const out = [];
+    String(styleText).split(';').forEach(decl => {
+      const idx = decl.indexOf(':');
+      if(idx === -1) return;
+      const prop = decl.slice(0, idx).trim().toLowerCase();
+      const val = decl.slice(idx + 1).trim();
+      if(SANITIZE_ALLOWED_STYLE_PROPS.has(prop) && !/url\s*\(|expression\s*\(|javascript:|import|@/i.test(val)){
+        out.push(prop + ':' + val);
+      }
+    });
+    return out.join('; ');
+  }
+
+  function normalizeForCompare(s){
+    return String(s).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
+  }
+
+  function sanitizeWalk(sourceNode, targetParent, ctx){
+    Array.from(sourceNode.childNodes).forEach(child => {
+      if(child.nodeType === Node.TEXT_NODE){
+        targetParent.appendChild(document.createTextNode(child.textContent));
+        return;
+      }
+      if(child.nodeType !== Node.ELEMENT_NODE) return;
+      const tag = child.tagName;
+      if(SANITIZE_DROP_ENTIRELY.has(tag)) return;
+
+      if(tag === 'IMG'){
+        const src = (child.getAttribute('src') || '').trim();
+        if(!isSafeHttpUrl(src)) return;
+        const img = document.createElement('img');
+        img.setAttribute('src', src);
+        img.setAttribute('loading', 'eager');   // never lazy: lazy images can be missing from a printed PDF
+        const alt = child.getAttribute('alt');
+        if(alt) img.setAttribute('alt', alt);
+        if(ctx.inLink){
+          targetParent.appendChild(img);
+        } else {
+          const a = makeLink(src, null);        // click the image to open the full-size original
+          a.className = 'img-link';
+          a.appendChild(img);
+          targetParent.appendChild(a);
+        }
+        return;
+      }
+
+      if(tag === 'IFRAME' || tag === 'EMBED' || tag === 'OBJECT'){
+        const raw = tag === 'OBJECT' ? child.getAttribute('data') : child.getAttribute('src');
+        const info = classifyEmbed(raw);
+        if(info) targetParent.appendChild(buildLinkBlock(info.label, info.url));
+        return;                                  // never copy the embed itself
+      }
+
+      if(tag === 'A'){
+        const href = (child.getAttribute('href') || '').trim();
+        if(!isSafeHttpUrl(href)){ sanitizeWalk(child, targetParent, ctx); return; }   // unsafe href: keep the text only
+        const a = makeLink(href, null);
+        sanitizeWalk(child, a, { inLink: true });
+        targetParent.appendChild(a);
+        const visible = (a.textContent || '').trim();
+        const hasImg = !!a.querySelector('img');
+        if(!visible && !hasImg){
+          a.textContent = href;
+        } else if(!visible || normalizeForCompare(visible) !== normalizeForCompare(href)){
+          targetParent.appendChild(document.createTextNode(' ('));
+          targetParent.appendChild(makeLink(href, href));
+          targetParent.appendChild(document.createTextNode(')'));
+        }
+        return;
+      }
+
+      if(SANITIZE_ALLOWED_TAGS.has(tag)){
+        const clean = document.createElement(tag);
+        if(tag === 'SPAN' && child.hasAttribute('style')){
+          const safeStyle = sanitizeStyleAttr(child.getAttribute('style'));
+          if(safeStyle) clean.setAttribute('style', safeStyle);
+        }
+        targetParent.appendChild(clean);
+        sanitizeWalk(child, clean, ctx);
+      } else {
+        sanitizeWalk(child, targetParent, ctx);   // unknown tag: keep its content, drop the tag
+      }
+    });
+  }
+
+  // ---- plain-text URLs -> clickable links (DOM based, skips text already inside a link) ----
+  const URL_START_RE = /(?:https?:\/\/|www\.|youtu\.be\/|youtube\.com\/)[^\s<>"'`\u0080-\uFFFF]+/gi;
+
+  function trimUrlEnd(u){
+    let end = u.length;
+    while(end > 0){
+      const c = u.charAt(end - 1);
+      if('.,;:!?]}'.indexOf(c) !== -1){ end--; continue; }
+      if(c === ')'){
+        const seg = u.slice(0, end);
+        if((seg.match(/\)/g) || []).length > (seg.match(/\(/g) || []).length){ end--; continue; }
+      }
+      break;
+    }
+    return u.slice(0, end);
+  }
+
+  function autolinkTextNodes(root){
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(n){
+        return (n.parentNode && n.parentNode.closest && n.parentNode.closest('a'))
+          ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    let n;
+    while((n = walker.nextNode())) nodes.push(n);
+
+    nodes.forEach(textNode => {
+      const text = textNode.nodeValue;
+      URL_START_RE.lastIndex = 0;
+      let m, cursor = 0, frag = null;
+      while((m = URL_START_RE.exec(text))){
+        const start = m.index;
+        const prev = start > 0 ? text.charAt(start - 1) : '';
+        if(prev && /[A-Za-z0-9@._-]/.test(prev)) continue;       // part of a longer word / e-mail / domain
+        const shown = trimUrlEnd(m[0]);
+        if(!/[A-Za-z0-9]\.[A-Za-z]{2,}/.test(shown)) continue;   // not domain-like
+        if(!frag) frag = document.createDocumentFragment();
+        if(start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, start)));
+        const href = /^https?:\/\//i.test(shown) ? shown : 'https://' + shown;
+        frag.appendChild(makeLink(href, shown));
+        cursor = start + shown.length;
+        URL_START_RE.lastIndex = cursor;
+      }
+      if(frag){
+        if(cursor < text.length) frag.appendChild(document.createTextNode(text.slice(cursor)));
+        textNode.parentNode.replaceChild(frag, textNode);
+      }
+    });
+  }
+
+  function renderMessageBody(raw){
+    // newline -> <br>, but never inside a tag (so an <img ...> split over lines still parses)
+    const withBreaks = String(raw).replace(/(<[^>]*>)|\n/g, (m, tag) => tag ? tag : '<br>');
+    const doc = new DOMParser().parseFromString('<div>' + withBreaks + '</div>', 'text/html');
+    const container = document.createElement('div');
+    sanitizeWalk(doc.body.firstChild, container, { inLink: false });
+    autolinkTextNodes(container);
+    const frag = document.createDocumentFragment();
+    while(container.firstChild) frag.appendChild(container.firstChild);
+    return frag;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Loading data
+  // ---------------------------------------------------------------------------
+  function loadScriptOnce(url){
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = url;
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('script load failed: ' + url));
+      document.body.appendChild(s);
+    });
+  }
+
+  els.fetchGithubBtn.addEventListener('click', async () => {
+    els.fetchGithubBtn.disabled = true;
+    els.status1.innerHTML = '<span class="spinner"></span>Downloading from GitHub...';
+    try{
+      await loadScriptOnce(CHATDATA_URL + '?cb=' + Date.now());
+      if(typeof window.chatData0 === 'undefined' || !Array.isArray(window.chatData0)){
+        els.status1.textContent = 'Loaded, but no valid chatData0 array was found.';
+        return;
+      }
+      githubRows = window.chatData0;
+      try{ delete window.chatData0; }catch(e){ window.chatData0 = undefined; }
+      els.status1.textContent = 'Loaded ' + githubRows.length + ' rows (' + githubRows.filter(isDataRow).length + ' data rows).';
+      els.fetchLiveBtn.disabled = false;
+      buildFromCurrentData();
+    }catch(e){
+      els.status1.textContent = 'Failed: ' + e.message;
+    }finally{
+      els.fetchGithubBtn.disabled = false;
+    }
+  });
+
+  function parseArrayFromText(text){
+    try{ const j = JSON.parse(text); if(Array.isArray(j)) return j; }catch(e){}
+    const m = text.match(/=\s*(\[[\s\S]*\])\s*;?\s*$/);
+    if(m){
+      try{ const arr = Function('"use strict"; return (' + m[1] + ');')(); if(Array.isArray(arr)) return arr; }catch(e){}
+    }
+    return null;
+  }
+
+  els.fetchLiveBtn.addEventListener('click', async () => {
+    els.fetchLiveBtn.disabled = true;
+    els.status2.innerHTML = '<span class="spinner"></span>Fetching live Google Sheet data...';
+    try{
+      const res = await fetch(SECOND_SOURCE_URL, { method:'GET', mode:'cors', redirect:'follow' });
+      const arr = parseArrayFromText(await res.text());
+      if(!arr){ els.status2.textContent = 'Fetched, but could not parse a data array from the response.'; return; }
+      liveRows = arr;
+      els.status2.textContent = 'Loaded ' + liveRows.length + ' rows (' + liveRows.filter(isDataRow).length + ' data rows).';
+      buildFromCurrentData();
+    }catch(e){
+      els.status2.textContent = 'Failed to fetch (possibly blocked by CORS or network). ' + e.message;
+    }finally{
+      els.fetchLiveBtn.disabled = false;
+    }
+  });
+
+  els.mergeLiveCheckbox.addEventListener('change', () => {
+    if(els.mergeLiveCheckbox.checked && !liveRows && githubRows){ els.fetchLiveBtn.click(); }
+    else { buildFromCurrentData(); }
+  });
+
+  function monthKey(m){ return m.dateObj.getFullYear() * 100 + (m.dateObj.getMonth() + 1); }
+  function monthLabel(key){ return MONTH_NAMES[(key % 100) - 1] + ' ' + Math.floor(key / 100); }
+  function monthStamp(key){ return Math.floor(key / 100) + '-' + pad2(key % 100); }
+
+  function buildFromCurrentData(){
+    if(!githubRows) return;
+    const map = new Map();
+    githubRows.forEach(row => { const n = normalizeRow(row, 'backlog'); if(n) map.set(n.messageNo, n); });
+    if(els.mergeLiveCheckbox.checked && liveRows){
+      liveRows.forEach(row => { const n = normalizeRow(row, 'live'); if(n) map.set(n.messageNo, n); });
+    }
+    allMessages = Array.from(map.values()).sort((a, b) => a.messageNo - b.messageNo);
+
+    const counts = new Map();
+    allMessages.forEach(m => { const k = monthKey(m); counts.set(k, (counts.get(k) || 0) + 1); });
+    const keys = Array.from(counts.keys()).sort((a, b) => a - b);
+
+    const previous = els.monthSelect.value;
+    els.monthSelect.innerHTML = '';
+    keys.forEach(k => {
+      const opt = document.createElement('option');
+      opt.value = String(k);
+      opt.textContent = monthLabel(k) + '  (' + counts.get(k) + ' messages)';
+      els.monthSelect.appendChild(opt);
+    });
+    if(keys.length){
+      els.monthSelect.value = keys.indexOf(parseInt(previous, 10)) !== -1 ? previous : String(keys[keys.length - 1]);
+    }
+    const ready = keys.length > 0;
+    els.monthSelect.disabled = !ready;
+    els.generateBtn.disabled = !ready;
+    els.prevBtn.disabled = !ready;
+    els.nextBtn.disabled = !ready;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Building the month document
+  // ---------------------------------------------------------------------------
+  function buildMessage(m, idsInMonth){
+    const sec = document.createElement('section');
+    sec.className = 'msg' + (m.message.length <= AVOID_BREAK_CHAR_LIMIT ? ' avoid-break' : '');
+    sec.id = 'm' + m.messageNo;
+
+    let idHtml = escapeHtml(m.messageNo);
+    if(m.refNo !== null){
+      // link to the replied-to message when it is in this same document; otherwise just the number
+      idHtml += ' / ' + (idsInMonth.has(m.refNo) ? '<a href="#m' + m.refNo + '">' + escapeHtml(m.refNo) + '</a>' : escapeHtml(m.refNo));
+    }
+
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.innerHTML =
+      '<span class="lbl l-date">Date</span><span class="val v-date">' + escapeHtml(m.date) + '</span>' +
+      '<span class="lbl l-time">Time</span><span class="val v-time">' + escapeHtml(m.time) + '</span>' +
+      '<span class="lbl l-msg">Msg No / Resp To</span><span class="val v-msg">' + idHtml + '</span>' +
+      '<span class="lbl l-sender">Sender</span><span class="val v-sender">' + escapeHtml(m.sender) + '</span>' +
+      '<span class="lbl l-subj">Subject</span><span class="val v-subj">' + escapeHtml(m.topics.join(', ')) + '</span>';
+    sec.appendChild(bar);
+
+    const label = document.createElement('div');
+    label.className = 'msg-label';
+    label.textContent = 'Message:';
+    sec.appendChild(label);
+
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+    body.appendChild(renderMessageBody(m.message));
+    sec.appendChild(body);
+    return sec;
+  }
+
+  function setPageStyle(label){
+    let st = document.getElementById('dynPageStyle');
+    if(!st){ st = document.createElement('style'); st.id = 'dynPageStyle'; document.head.appendChild(st); }
+    // page-number footer: supported by recent Chrome/Edge, silently ignored elsewhere
+    st.textContent = '@page{ size:A4; margin:20mm 18mm; @bottom-center{ content:"HAMSA \\2014  ' + label + '  \\2014  Page " counter(page) " of " counter(pages); font:9px Poppins, sans-serif; color:#555; } }';
+  }
+
+  function waitForImages(root, onProgress){
+    const imgs = Array.from(root.querySelectorAll('img'));
+    const total = imgs.length;
+    if(!total) return Promise.resolve({ total: 0, failed: [], timedOut: false });
+    return new Promise(resolve => {
+      let done = 0, finished = false;
+      const finish = (timedOut) => {
+        if(finished) return;
+        finished = true;
+        clearTimeout(timer);
+        resolve({ total, failed: imgs.filter(img => !(img.complete && img.naturalWidth > 0)), timedOut });
+      };
+      const timer = setTimeout(() => finish(true), IMAGE_LOAD_TIMEOUT_MS);
+      imgs.forEach(img => {
+        const settle = () => { done++; onProgress(done, total); if(done === total) finish(false); };
+        if(img.complete) settle();
+        else { img.addEventListener('load', settle, { once: true }); img.addEventListener('error', settle, { once: true }); }
+      });
+    });
+  }
+
+  async function generate(){
+    const key = parseInt(els.monthSelect.value, 10);
+    if(!key){ els.genStatus.textContent = 'Choose a month first.'; return; }
+    const token = ++generationToken;
+
+    const msgs = allMessages.filter(m => monthKey(m) === key);
+    if(!msgs.length){ els.genStatus.textContent = 'No messages in this month.'; return; }
+    const idsInMonth = new Set(msgs.map(m => m.messageNo));
+    const label = monthLabel(key);
+
+    els.printBtn.disabled = true;
+    els.printBtn.style.display = 'block';
+    els.genStatus.innerHTML = '<span class="spinner"></span>Building ' + label + ' (' + msgs.length + ' messages)...';
+    await new Promise(r => setTimeout(r, 30));   // let the status paint first
+
+    els.bookWrap.innerHTML = '';
+    const doc = document.createElement('div');
+    doc.className = 'doc';
+
+    const head = document.createElement('div');
+    head.className = 'month-head';
+    head.innerHTML =
+      '<div class="month-kicker">HAMSA \u00b7 \u0c38\u0c02\u0c26\u0c47\u0c36 \u0c38\u0c02\u0c1a\u0c2f\u0c02</div>' +
+      '<div class="month-title">' + escapeHtml(label) + '</div>' +
+      '<div class="month-sub">' + msgs.length + ' messages \u00b7 Msg No ' + msgs[0].messageNo + ' \u2013 ' + msgs[msgs.length - 1].messageNo + '</div>';
+    doc.appendChild(head);
+
+    const frag = document.createDocumentFragment();
+    msgs.forEach(m => frag.appendChild(buildMessage(m, idsInMonth)));
+    doc.appendChild(frag);
+    els.bookWrap.appendChild(doc);
+    els.bookWrap.classList.add('ready');
+
+    setPageStyle(label);
+    document.title = 'HAMSA_' + monthStamp(key);
+
+    const result = await waitForImages(doc, (d, t) => {
+      if(token === generationToken) els.genStatus.innerHTML = '<span class="spinner"></span>Loading images ' + d + ' / ' + t + '...';
+    });
+    if(token !== generationToken) return;   // a newer generate() call took over
+
+    // Any image that could not be loaded becomes a plain clickable link, so nothing is silently lost
+    result.failed.forEach(img => {
+      const url = img.getAttribute('src');
+      const holder = img.closest('a.img-link') || img;
+      holder.replaceWith(buildLinkBlock('Image (not loaded)', url));
+    });
+
+    let msg = label + ' ready: ' + msgs.length + ' messages';
+    if(result.total) msg += ', ' + (result.total - result.failed.length) + ' of ' + result.total + ' images loaded';
+    msg += '.';
+    if(result.failed.length){
+      msg += '\n' + result.failed.length + ' image(s) could not be loaded and are shown as links' + (result.timedOut ? ' (timed out)' : '') + ':\n' +
+        result.failed.slice(0, 8).map(i => '  ' + i.getAttribute('src')).join('\n');
+    }
+    els.genStatus.textContent = msg + '\nScroll down to preview, then click Print / Save as PDF.';
+    els.printBtn.disabled = false;
+    els.bookWrap.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function stepMonth(delta){
+    const i = els.monthSelect.selectedIndex + delta;
+    if(i < 0 || i >= els.monthSelect.options.length) return;
+    els.monthSelect.selectedIndex = i;
+    generate();
+  }
+
+  els.generateBtn.addEventListener('click', generate);
+  els.prevBtn.addEventListener('click', () => stepMonth(-1));
+  els.nextBtn.addEventListener('click', () => stepMonth(1));
+  els.printBtn.addEventListener('click', () => window.print());
+
+})();
+</script>
+</body>
+</html>
