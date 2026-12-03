@@ -37,6 +37,13 @@
   .btn-primary:disabled{ background:#c8b9a8; cursor:not-allowed; }
   .btn-gold{ background:var(--gold); color:#3a2600; }
   .btn-gold:disabled{ background:#e6dcc3; color:#a89a86; cursor:not-allowed; }
+  .sender-box{ border:1px solid var(--line); border-radius:8px; background:#fff; padding:8px 10px; margin-bottom:12px; }
+  .sender-tools{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px; font-size:12px; color:var(--ink-soft); }
+  .sender-tools button{ padding:4px 10px; margin:0; font-size:11.5px; background:var(--line); color:var(--maroon-dark); }
+  .sender-list{ max-height:210px; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:2px 10px; }
+  .sender-item{ display:flex; align-items:center; gap:7px; font-weight:400; font-size:13px; margin:0; padding:3px 2px; cursor:pointer; }
+  .sender-item input{ width:auto; margin:0; }
+  .sender-item .cnt{ color:var(--ink-soft); font-size:11px; }
   #status1, #status2, #genStatus{ font-size:12.5px; margin-top:8px; white-space:pre-wrap; color:var(--ink-soft); }
   .spinner{ width:15px;height:15px;border-radius:50%; display:inline-block; vertical-align:middle; margin-right:6px;
             border:2.5px solid var(--line); border-top-color:var(--maroon); animation:spin .9s linear infinite; }
@@ -117,6 +124,15 @@
       <h2>Step 3 - Choose topic and presenter</h2>
       <label>Topic</label>
       <select id="topicSelect" disabled><option>Load data first...</option></select>
+      <label>Senders to include <span style="font-weight:400;color:var(--ink-soft);">(only checked senders are printed)</span></label>
+      <div class="sender-box">
+        <div class="sender-tools">
+          <button type="button" id="selectAllSenders">Select all</button>
+          <button type="button" id="clearSenders">Clear</button>
+          <span id="senderSummary"></span>
+        </div>
+        <div class="sender-list" id="senderList"><span style="font-size:12px;color:var(--ink-soft);">Load data and pick a topic...</span></div>
+      </div>
       <label>Presenter name</label>
       <input type="text" id="presenterInput" placeholder="e.g. Gayatri Devi">
       <button class="btn-primary" id="generateBtn" disabled>Generate Printable Book</button>
@@ -139,7 +155,8 @@
 
   const els = {};
   ['fetchGithubBtn','fetchLiveBtn','mergeLiveCheckbox','status1','status2','topicSelect',
-   'presenterInput','generateBtn','genStatus','bookWrap','printBtn'
+   'presenterInput','generateBtn','genStatus','bookWrap','printBtn',
+   'senderList','selectAllSenders','clearSenders','senderSummary'
   ].forEach(id => { els[id] = document.getElementById(id); });
 
   let githubRows = null;
@@ -361,7 +378,61 @@
     });
     els.topicSelect.disabled = false;
     els.generateBtn.disabled = false;
+    refreshSenders();
   }
+
+  // ---- Sender filter ----
+  // Messages that appear in the book for a topic: in-topic roots plus all their replies.
+  function collectTopicThread(topicName){
+    const out = new Map();
+    function walk(m){
+      if(out.has(m.messageNo)) return;
+      out.set(m.messageNo, m);
+      (childrenOf.get(m.messageNo) || []).forEach(walk);
+    }
+    allMessages.filter(m => m.topics.includes(topicName) &&
+        (m.refNo === null || !byMessageNo.has(m.refNo)))
+      .forEach(walk);
+    // in-topic messages whose parent exists but was not reached are still kept
+    allMessages.filter(m => m.topics.includes(topicName)).forEach(m => { if(!out.has(m.messageNo)) out.set(m.messageNo, m); });
+    return out;
+  }
+
+  function refreshSenders(){
+    const topicName = els.topicSelect.value;
+    els.senderList.innerHTML = '';
+    if(!topicName){ updateSenderSummary(); return; }
+    const counts = new Map();
+    collectTopicThread(topicName).forEach(m => counts.set(m.sender, (counts.get(m.sender)||0) + 1));
+    Array.from(counts.keys()).sort((a,b) => counts.get(b) - counts.get(a) || a.localeCompare(b,'te')).forEach(name => {
+      const lab = document.createElement('label');
+      lab.className = 'sender-item';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = true; cb.value = name;
+      cb.addEventListener('change', updateSenderSummary);
+      const span = document.createElement('span');
+      span.innerHTML = escapeHtml(name) + ' <span class="cnt">(' + counts.get(name) + ')</span>';
+      lab.appendChild(cb); lab.appendChild(span);
+      els.senderList.appendChild(lab);
+    });
+    updateSenderSummary();
+  }
+
+  function selectedSenders(){
+    return new Set(Array.from(els.senderList.querySelectorAll('input:checked')).map(cb => cb.value));
+  }
+  function updateSenderSummary(){
+    const total = els.senderList.querySelectorAll('input').length;
+    const sel = els.senderList.querySelectorAll('input:checked').length;
+    els.senderSummary.textContent = total ? (sel + ' of ' + total + ' selected') : '';
+  }
+  function setAllSenders(v){
+    els.senderList.querySelectorAll('input').forEach(cb => { cb.checked = v; });
+    updateSenderSummary();
+  }
+  els.topicSelect.addEventListener('change', refreshSenders);
+  els.selectAllSenders.addEventListener('click', () => setAllSenders(true));
+  els.clearSenders.addEventListener('click', () => setAllSenders(false));
 
   els.mergeLiveCheckbox.addEventListener('change', () => {
     if(els.mergeLiveCheckbox.checked && !liveRows){
@@ -373,6 +444,8 @@
 
   // ---- Step 3: Generate the printable book ----
   const AVOID_BREAK_CHAR_LIMIT = 600; // messages under this length never split across a page
+
+  let activeSenders = new Set();
 
   function buildMessageNode(msg, depth){
     const wrap = document.createElement('div');
@@ -389,7 +462,7 @@
     body.innerHTML = sanitizeMessageHtml(msg.message);
     wrap.appendChild(body);
 
-    const kids = (childrenOf.get(msg.messageNo) || []).slice().sort((a,b) => a.messageNo - b.messageNo);
+    const kids = (childrenOf.get(msg.messageNo) || []).filter(k => activeSenders.has(k.sender)).sort((a,b) => a.messageNo - b.messageNo);
     const frag = document.createDocumentFragment();
     frag.appendChild(wrap);
     kids.forEach(k => frag.appendChild(buildMessageNode(k, depth + 1)));
@@ -402,18 +475,30 @@
     if(!topicName){ els.genStatus.textContent = 'Choose a topic first.'; return; }
     if(!presenter){ els.genStatus.textContent = 'Enter a presenter name.'; return; }
 
-    const roots = allMessages.filter(m => {
-      if(!m.topics.includes(topicName)) return false;
-      if(m.refNo === null) return true;
-      return !byMessageNo.has(m.refNo);
+    activeSenders = selectedSenders();
+    if(activeSenders.size === 0){ els.genStatus.textContent = 'Select at least one sender.'; return; }
+
+    // Everything that would appear in this topic's book (before sender filtering)
+    const threadMap = collectTopicThread(topicName);
+    // A message starts a new block if it is selected and its parent is not going to be printed
+    // (no parent, parent unknown, parent from a de-selected sender, or parent outside this topic's thread).
+    const roots = Array.from(threadMap.values()).filter(m => {
+      if(!activeSenders.has(m.sender)) return false;
+      if(m.refNo === null || !byMessageNo.has(m.refNo)) return true;
+      const parent = byMessageNo.get(m.refNo);
+      return !(activeSenders.has(parent.sender) && threadMap.has(parent.messageNo));
     }).sort((a,b) => a.messageNo - b.messageNo);
 
     if(roots.length === 0){
-      els.genStatus.textContent = 'No messages found for this topic.';
+      els.genStatus.textContent = 'No messages found for this topic from the selected senders.';
       return;
     }
 
-    const dates = allMessages.filter(m => m.topics.includes(topicName)).map(m => m.dateObj);
+    // Count/dates reflect what is actually printed
+    const printed = [];
+    (function collect(list){ list.forEach(m => { printed.push(m);
+      collect((childrenOf.get(m.messageNo) || []).filter(k => activeSenders.has(k.sender))); }); })(roots);
+    const dates = printed.map(m => m.dateObj);
     const minDate = new Date(Math.min.apply(null, dates));
     const maxDate = new Date(Math.max.apply(null, dates));
     const fmtDate = d => String(d.getDate()).padStart(2,'0') + '/' + String(d.getMonth()+1).padStart(2,'0') + '/' + d.getFullYear();
